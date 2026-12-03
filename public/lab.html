@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab ritratti</title>
+<style>
+  :root { --navy:#1b2a4a; --grey:#6b7280; --line:#d1d5db; --bg:#f3f4f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial, sans-serif; background:var(--bg); color:var(--navy); }
+  main { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--grey); margin:0 0 20px; font-size:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:16px; }
+  label { display:block; font-size:13px; font-weight:bold; margin:14px 0 6px; }
+  label:first-child { margin-top:0; }
+  input, select, textarea { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:15px Arial, sans-serif; color:var(--navy); background:#fff; }
+  textarea { min-height:170px; resize:vertical; line-height:1.4; }
+  .row { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  #thumb { max-width:100%; max-height:220px; border-radius:8px; margin-top:10px; display:none; }
+  button { width:100%; margin-top:18px; padding:14px; border:0; border-radius:8px; background:var(--navy); color:#fff; font:bold 15px Arial, sans-serif; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  #status { margin-top:14px; font-size:14px; color:var(--grey); white-space:pre-wrap; word-break:break-word; }
+  #out { display:none; }
+  #out video { width:100%; border-radius:8px; background:#000; }
+  .links { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:14px; }
+  .links a { color:var(--navy); font-weight:bold; }
+  code { background:var(--bg); padding:2px 6px; border-radius:4px; font-size:13px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  .vrow { display:grid; grid-template-columns:1fr auto auto; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+  .vrow b { display:block; }
+  .vrow small { color:var(--grey); word-break:break-all; }
+  .vrow button { width:auto; margin:0; padding:8px 12px; font-size:13px; }
+  .vrow audio { display:none; }
+  .vlist { max-height:520px; overflow:auto; }
+  .lab2 { display:flex; gap:10px; align-items:end; }
+  .lab2 > * { flex:1; }
+  .lab2 button { margin-top:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lab ritratti</h1>
+  <p class="sub">Prove interne: ritratto per stile (senza video) e scelta delle voci HeyGen. Ogni ritratto consuma crediti Leonardo.</p>
+  <div class="card">
+    <label for="pw">Password (LAB_PASSWORD su Render)</label>
+    <input id="pw" type="password" autocomplete="current-password">
+  </div>
+
+  <div class="card" id="portrait">
+    <h1 style="font-size:18px">Prova ritratto</h1>
+    <p class="sub" style="margin-bottom:10px">Il prompt è quello in uso per lo stile e il genere scelti: puoi modificarlo qui per provare varianti (l'app non cambia; per renderlo definitivo va aggiornato styles.js).</p>
+    <label for="pimg">Foto della persona</label>
+    <input id="pimg" type="file" accept="image/*">
+    <div class="row" style="grid-template-columns:1fr 1fr">
+      <div><label for="pstyle">Stile</label><select id="pstyle"></select></div>
+      <div><label for="pgen">Genere</label><select id="pgen"><option value="f">Madame / Lady</option><option value="m">Monsieur / Gentleman</option></select></div>
+    </div>
+    <label for="pprompt">Prompt</label>
+    <textarea id="pprompt" style="min-height:190px"></textarea>
+    <button type="button" id="pgo">Genera ritratto</button>
+    <div id="pstatus" style="margin-top:10px;font-size:14px;color:var(--grey)"></div>
+    <img id="pout" alt="" style="display:none;width:100%;max-width:420px;border-radius:8px;margin-top:12px">
+    <div class="links" id="plinks" style="display:none"><a id="pdl" download="ritratto.jpg">Scarica ritratto</a></div>
+  </div>
+
+  <div class="card" id="voices">
+    <h1 style="font-size:18px">Voci HeyGen</h1>
+    <p class="sub" style="margin-bottom:10px">Ascolta le voci, copia l'ID e incollalo su Render in <code>HEYGEN_VOICE_FR_F</code>, <code>HEYGEN_VOICE_FR_M</code>, <code>HEYGEN_VOICE_EN_F</code>, <code>HEYGEN_VOICE_EN_M</code> (più ID separati da virgola: uno a caso per ogni video).</p>
+    <div class="lab2">
+      <div><label for="vlang">Lingua</label>
+        <select id="vlang"><option value="fr" selected>Francese</option><option value="en">Inglese</option></select></div>
+      <div><label for="vq">Cerca nel nome</label><input id="vq" placeholder="es. Chantal"></div>
+      <button type="button" id="vload">Carica voci</button>
+    </div>
+    <div id="vstatus2" style="margin-top:10px;font-size:14px;color:var(--grey)"></div>
+    <div class="vlist" id="vlist"></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+try { $('pw').value = sessionStorage.getItem('labpw') || ''; } catch {}
+$('pw').onchange = () => { try { sessionStorage.setItem('labpw', $('pw').value); } catch {} };
+async function readJson(r) {
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { throw new Error('Il server non risponde correttamente (forse sta ripartendo), riprova tra un minuto.'); }
+}
+
+// ---- Voci HeyGen ----
+let allVoices = [];
+function renderVoices() {
+  const q = $('vq').value.trim().toLowerCase();
+  const list = allVoices.filter(v => !q || String(v.name || '').toLowerCase().includes(q));
+  $('vlist').innerHTML = '';
+  list.forEach(v => {
+    const row = document.createElement('div'); row.className = 'vrow';
+    const info = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = `${v.name || '(senza nome)'}${v.gender ? ' · ' + v.gender : ''}`;
+    const sm = document.createElement('small'); sm.textContent = `${v.language || ''} · ID: ${v.id}`;
+    info.append(b, sm);
+    const play = document.createElement('button'); play.type = 'button'; play.textContent = v.preview ? 'Ascolta' : 'Nessuna anteprima'; play.disabled = !v.preview;
+    const au = document.createElement('audio'); if (v.preview) au.src = v.preview;
+    play.onclick = () => { document.querySelectorAll('.vrow audio').forEach(a => a !== au && a.pause()); au.currentTime = 0; au.play(); };
+    const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copia ID';
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(v.id); copy.textContent = 'Copiato'; } catch { prompt('ID voce', v.id); } setTimeout(() => copy.textContent = 'Copia ID', 1500); };
+    row.append(info, play, copy, au);
+    $('vlist').append(row);
+  });
+  $('vstatus2').textContent = `${list.length} voci` + (q ? ` (filtro: "${q}")` : '');
+}
+$('vq').oninput = renderVoices;
+$('vload').onclick = async () => {
+  $('vload').disabled = true; $('vstatus2').textContent = 'Carico il catalogo HeyGen (può richiedere qualche secondo)...';
+  try {
+    const r = await fetch('/api/lab/heygen-voices?' + new URLSearchParams({ password: $('pw').value, lang: $('vlang').value }));
+    const j = await readJson(r);
+    if (!r.ok) throw new Error(j.error);
+    allVoices = j.voices; renderVoices();
+    $('vstatus2').textContent += ` su ${j.scanned} voci del catalogo`;
+  } catch (e) { $('vstatus2').textContent = 'Errore: ' + e.message; }
+  finally { $('vload').disabled = false; }
+};
+
+// ---- Prova ritratto ----
+async function loadPrompt() {
+  try { const j = await (await fetch('/api/lab/portrait-prompt?' + new URLSearchParams({ style: $('pstyle').value, genere: $('pgen').value }))).json(); $('pprompt').value = j.prompt; } catch {}
+}
+(async () => {
+  try {
+    const j = await (await fetch('/api/styles')).json();
+    j.styles.forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.fr[0] + ' / ' + s.en[0]; $('pstyle').append(o); });
+    $('pstyle').value = j.default;
+  } catch {}
+  loadPrompt();
+})();
+$('pstyle').onchange = loadPrompt; $('pgen').onchange = loadPrompt;
+$('pgo').onclick = async () => {
+  const f = $('pimg').files[0];
+  if (!f) { $('pstatus').textContent = 'Scegli una foto.'; return; }
+  const fd = new FormData();
+  fd.append('password', $('pw').value); fd.append('style', $('pstyle').value); fd.append('genere', $('pgen').value);
+  fd.append('prompt', $('pprompt').value); fd.append('photo', f);
+  $('pgo').disabled = true; $('pout').style.display = 'none'; $('plinks').style.display = 'none';
+  $('pstatus').textContent = 'Generazione in corso (20-40 secondi)...';
+  try {
+    const r = await fetch('/api/lab/portrait', { method: 'POST', body: fd });
+    const j = await readJson(r);
+    if (!r.ok) throw new Error(j.error);
+    $('pout').src = j.image; $('pout').style.display = 'block';
+    $('pdl').href = j.image; $('pdl').download = `ritratto-${$('pstyle').value}-${$('pgen').value}.jpg`; $('plinks').style.display = 'flex';
+    $('pstatus').textContent = `Fatto in ${j.seconds} s`;
+  } catch (e) { $('pstatus').textContent = 'Errore: ' + e.message; }
+  finally { $('pgo').disabled = false; }
+};
+</script>
+</body>
+</html>
